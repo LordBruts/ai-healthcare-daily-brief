@@ -1,0 +1,5 @@
+{
+  "_comment": "Copy to config.local.json and fill in. config.local.json is gitignored. Run `node build-workflow.js` afterwards to regenerate workflow.json with your address in both Gmail nodes.",
+
+  "recipient": "YOUR_EMAIL@example.com"
+}
