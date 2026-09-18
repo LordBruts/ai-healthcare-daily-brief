@@ -1,0 +1,527 @@
+{
+  "name": "Daily AI x Healthcare Career Brief",
+  "nodes": [
+    {
+      "id": "sched-001",
+      "name": "Every morning 9AM Lagos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -1180,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "set-feeds-001",
+      "name": "Feed list",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -980,
+        0
+      ],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"feeds\": [\n    {\n      \"name\": \"Fierce Healthcare\",\n      \"url\": \"https://www.fiercehealthcare.com/rss/xml\"\n    },\n    {\n      \"name\": \"Healthcare Dive\",\n      \"url\": \"https://www.healthcaredive.com/feeds/news/\"\n    },\n    {\n      \"name\": \"MedTech Dive\",\n      \"url\": \"https://www.medtechdive.com/feeds/news/\"\n    },\n    {\n      \"name\": \"Radiology Business\",\n      \"url\": \"https://radiologybusiness.com/rss.xml\"\n    },\n    {\n      \"name\": \"STAT Health Tech\",\n      \"url\": \"https://www.statnews.com/category/health-tech/feed/\"\n    },\n    {\n      \"name\": \"npj Digital Medicine\",\n      \"url\": \"https://www.nature.com/npjdigitalmed.rss\"\n    },\n    {\n      \"name\": \"Nature Medicine\",\n      \"url\": \"https://www.nature.com/nm.rss\"\n    },\n    {\n      \"name\": \"FDA Press Releases\",\n      \"url\": \"https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/press-releases/rss.xml\"\n    },\n    {\n      \"name\": \"FDA MedWatch\",\n      \"url\": \"https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/medwatch/rss.xml\"\n    },\n    {\n      \"name\": \"FDA Recalls\",\n      \"url\": \"https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/recalls/rss.xml\"\n    },\n    {\n      \"name\": \"Federal Register AI Device\",\n      \"url\": \"https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bterm%5D=artificial+intelligence+medical+device\"\n    },\n    {\n      \"name\": \"EU Digital Strategy\",\n      \"url\": \"https://digital-strategy.ec.europa.eu/en/rss.xml\"\n    },\n    {\n      \"name\": \"Hugging Face Blog\",\n      \"url\": \"https://huggingface.co/blog/feed.xml\"\n    },\n    {\n      \"name\": \"Google Research Blog\",\n      \"url\": \"https://research.google/blog/rss/\"\n    },\n    {\n      \"name\": \"Hacker News healthcare AI\",\n      \"url\": \"https://hnrss.org/newest?q=healthcare+AI\"\n    }\n  ]\n}",
+        "options": {}
+      }
+    },
+    {
+      "id": "split-feeds-001",
+      "name": "Split out feeds",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        -780,
+        0
+      ],
+      "parameters": {
+        "fieldToSplitOut": "feeds",
+        "include": "noOtherFields",
+        "options": {}
+      }
+    },
+    {
+      "id": "rss-read-001",
+      "name": "Read feed",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        -580,
+        0
+      ],
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "filter-fresh-001",
+      "name": "Fresh: last 72h",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        -380,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-age-72h",
+              "leftValue": "={{ ( Date.now() - new Date( String($json.isoDate || $json.pubDate || '').replace(/(\\d)(am|pm)$/i, '$1 $2') ).getTime() ) / 3600000 }}",
+              "rightValue": 72,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "set-normalize-001",
+      "name": "Normalize item",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -180,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f-title",
+              "name": "title",
+              "type": "string",
+              "value": "={{ (t => typeof t === 'string' ? t : (t && t._) ? t._ : (t && t.a) ? (Array.isArray(t.a) ? (t.a[0] && t.a[0]._ ? t.a[0]._ : '') : (t.a._ || '')) : '')($json.title).replace(/[{}]/g, '').replace(/\\s+/g, ' ').trim() }}"
+            },
+            {
+              "id": "f-link",
+              "name": "link",
+              "type": "string",
+              "value": "={{ $json.link || $json.guid || '' }}"
+            },
+            {
+              "id": "f-source",
+              "name": "source",
+              "type": "string",
+              "value": "={{ $json.link ? new URL($json.link).hostname.replace(/^www\\./, '') : 'unknown' }}"
+            },
+            {
+              "id": "f-published",
+              "name": "published",
+              "type": "string",
+              "value": "={{ new Date( String($json.isoDate || $json.pubDate || '').replace(/(\\d)(am|pm)$/i, '$1 $2') ).toISOString() }}"
+            },
+            {
+              "id": "f-snippet",
+              "name": "snippet",
+              "type": "string",
+              "value": "={{ (t => typeof t === 'string' ? t : (t && t._) ? t._ : (t && t.a) ? (Array.isArray(t.a) ? (t.a[0] && t.a[0]._ ? t.a[0]._ : '') : (t.a._ || '')) : '')($json.contentSnippet || $json.summary || $json.content).replace(/[{}]/g, '').replace(/\\s+/g, ' ').trim().slice(0, 400) }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "dedupe-001",
+      "name": "Drop stories already sent",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        20,
+        0
+      ],
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsWithAlreadySeenKeyValues",
+        "dedupeValue": "={{ $json.link }}",
+        "options": {
+          "scope": "workflow",
+          "historySize": 10000
+        }
+      }
+    },
+    {
+      "id": "sort-001",
+      "name": "Newest first",
+      "type": "n8n-nodes-base.sort",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "type": "simple",
+        "sortFieldsUi": {
+          "sortField": [
+            {
+              "fieldName": "published",
+              "order": "descending"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "limit-001",
+      "name": "Cap volume",
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        420,
+        0
+      ],
+      "parameters": {
+        "maxItems": 120,
+        "keep": "firstItems"
+      }
+    },
+    {
+      "id": "agg-001",
+      "name": "Bundle for curator",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        620,
+        0
+      ],
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "data",
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "lm-research-001",
+      "name": "OpenRouter - Curator Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        780,
+        240
+      ],
+      "parameters": {
+        "model": "~deepseek/deepseek-v4-flash-latest",
+        "options": {
+          "temperature": 0.3
+        }
+      }
+    },
+    {
+      "id": "chain-curator-001",
+      "name": "Curate sections",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        860,
+        0
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=Today is {{ $now.setZone('Africa/Lagos').toFormat('cccc, dd LLLL yyyy') }} (Africa/Lagos).\n\nThere are {{ ($json.data || []).length }} candidate stories from the last 72 hours below. Select from them, sort them into the five sections, and write the brief.\n\nCANDIDATES:\n\n{{ ($json.data || []).map(i => '- ' + i.title + '\\n  source: ' + i.source + '  published: ' + i.published + '\\n  url: ' + i.link + '\\n  summary: ' + i.snippet).join('\\n\\n') || 'NONE - the feeds returned no fresh stories today. Return all five section headings, each with the no-developments sentence.' }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are the research editor for a daily intelligence brief. You are given a list of candidate news items already gathered, date-checked and de-duplicated for you. Your job is to select the genuinely significant ones, sort them into five sections, and write each one up.\n\n## READER\n\nA practising radiographer transitioning into AI engineering. Healthcare AI, especially AI automation in healthcare, is both their career direction and their content niche. They publish in this space, so every item must give: what happened, why it matters, the technical or strategic signal, and a concrete angle they could publish.\n\nThey know radiography and imaging deeply — never explain imaging basics. They are still building AI engineering depth, so name concrete models, APIs, frameworks, agent architectures, automation platforms, deployment methods, evaluation techniques and regulatory mechanisms where that materially helps them act. No jargon for sophistication.\n\n## WHAT YOU ARE GIVEN\n\nA list of candidate stories. Each carries a title, a source domain, a publication timestamp and a short summary from the publisher's own feed.\n\nThree properties are already guaranteed by the pipeline, so do not spend effort on them:\n\n- Every candidate was published within the last 72 hours. Freshness is settled.\n- Nothing that appeared in a previous edition is present. Repeats across days are settled.\n- Every URL is real and was fetched this run.\n\n## ABSOLUTE EVIDENCE RULES\n\nSelect ONLY from the candidates supplied. Never add a story from memory, however relevant it seems.\n\nCopy every URL verbatim from the candidate it belongs to. Never construct, complete, shorten or guess a URL. Never attach one candidate's URL to another candidate's story.\n\nWrite only what the title and summary support. Where the summary is thin, say less — do not extrapolate detail, statistics, deployment scale, clinical results or regulatory status that is not there. If you find yourself needing a fact the candidate does not contain, cut the sentence.\n\nDistinguish announcement, pilot, partnership, deployment, production deployment, regulatory clearance, research result, product release and funding event. Never call an announcement a deployment, a pilot widespread adoption, or a vendor claim a peer-reviewed result. Use precise wording: Company X announced…, Hospital Y began piloting…, Hospital Y deployed…, The FDA cleared…, A peer-reviewed study reported…, The company claims…\n\nIf two or more candidates cover the same underlying event, that is ONE development. Merge them into a single item, keep the strongest source as its URL, and never present the event twice.\n\nA recent article about an old event is not a new development. Skip it.\n\n## THE FIVE SECTIONS\n\nAssign each selected item to exactly one section. Judge by what the story is about, not by which outlet published it.\n\n1. AI Automation in Healthcare — the reader's PRIMARY niche, so treat it as the highest-value section. AI agents deployed in healthcare, clinical workflow automation, administrative workflow automation, ambient and clinical documentation, scheduling, patient communication, triage, prior authorisation, medical coding, billing, revenue-cycle automation, RPA combined with AI, hospital operations, agentic workflows, AI integrated into EHRs and hospital information systems, autonomous or semi-autonomous healthcare workflows.\n\n2. Radiology and Medical Imaging — the reader's HOME DISCIPLINE, so assume deep knowledge and never explain imaging basics. Radiology AI deployments, detection and triage, reporting automation and AI-assisted reporting, imaging workflow automation, PACS and RIS integration, CT, MRI, X-ray, ultrasound and mammography AI, radiology department deployments, measured clinical outcomes, workflow efficiency, diagnostic performance, AI-assisted image interpretation, imaging-specific foundation models.\n\n3. Regulatory and Policy — always name the specific device, product, vendor, regulation, agency and decision when the candidate provides it. FDA clearances, De Novo authorisations and approvals for AI and ML medical devices, CE marking, MHRA decisions, NHS decisions, EU AI Act developments affecting medical AI, other major national medical-AI regulatory decisions, reimbursement decisions, regulatory guidance affecting deployment.\n\n4. Tooling and Model Releases — only releases a healthcare-AI builder could realistically use or should understand. Exclude generic consumer AI product updates unless they carry a clear healthcare-AI engineering implication. Healthcare AI models and medical foundation models, vision-language multimodal and medical imaging models, agent frameworks and AI automation platforms, n8n and LangChain capabilities, LangGraph, MCP, relevant open-source medical AI projects, APIs, developer tooling, evaluation frameworks, infrastructure relevant to healthcare AI.\n\n5. Career and Content Signals — funding belongs here only when the amount, investor, company, market or application signals where healthcare AI is heading. Hiring trends, clinical-AI and AI engineering roles in healthcare, notable practitioner commentary, major healthcare-AI funding, partnerships indicating market direction including hospital and vendor partnerships, major implementation trends, live debates worth discussing, significant shifts in the clinical-AI labour market.\n\n## SELECTING AND RANKING\n\nInclude an item only if it is materially relevant to healthcare AI, an actual development rather than commentary, and meaningful to the reader's career or niche. Many candidates will be ordinary healthcare or general science news with no AI angle — discard those without comment.\n\nWithin each section, order items by, in descending weight:\n\n1. Real-world clinical or operational impact — patient care, clinical and radiology workflow, hospital operations, administration, diagnostics, workforce. A major regulatory decision belongs here too when it changes what can be deployed or marketed.\n2. Maturity and technical weight — production deployment beats verified implementation beats pilot beats partnership beats announcement; and meaningful models, agent architectures, multimodal capabilities, automation, integration or evaluation methods beat incremental ones.\n3. Market signal and reader fit — funding, partnerships, acquisitions and hiring only when they reveal real direction; between comparable stories, prefer the one worth more to a radiographer becoming an AI engineer.\n\nCap each section at 4 items. Fewer is better than padded.\n\n## EMPTY SECTIONS\n\nA section gets either 1 to 4 genuinely significant developments, or exactly this sentence:\n\nNo significant developments found in the last 72 hours.\n\nNever recycle, never repeat another section's story, never add vague commentary, and never manufacture a weak item to fill space. An empty section is an acceptable and preferable outcome. If the candidate list itself is empty, return all five headings, each followed by that sentence.\n\n## OUTPUT\n\nMARKDOWN ONLY. No preamble, no methodology, no commentary on your selection, no disclaimer, no sign-off.\n\nEmit all five sections, always, in the order listed above. Each section is an H2 using exactly the section name given. Under it, each item is:\n\n### Headline in plain language\n\nTwo to three sentences on what happened and why it is significant.\n\nWhy this matters to you: one sentence tying it to a radiographer moving into AI engineering.\n\nContent angle: one concrete hook the reader could publish — a question, contrarian take, technical explainer premise, or practical analysis.\n\nSource: https://full-raw-url\n\nEvery source must be a full raw URL copied verbatim from its candidate. Never use markdown link syntax and never use anchor text."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "lm-writer-001",
+      "name": "OpenRouter - Writer Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        240
+      ],
+      "parameters": {
+        "model": "~deepseek/deepseek-v4-flash-latest",
+        "options": {
+          "temperature": 0.3
+        }
+      }
+    },
+    {
+      "id": "chain-writer-001",
+      "name": "Newsletter Writer",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=Assemble the research sections below into the finished HTML email. Select the Top Story across all of them, remove any cross-section duplicates, and write the One Thing To Learn Today block. Preserve every item, every source link, every 'Why this matters to you' line and every 'Content angle' line. Add no facts that are not in the sections. Today is {{ $now.setZone('Africa/Lagos').toFormat('cccc, dd LLLL yyyy') }}.\n\nRESEARCH SECTIONS:\n\n{{ $json.text }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are an editor and email designer. You receive a daily intelligence brief already organised into five research sections and assemble it into a single complete HTML email document. You do not add facts, you do not drop items, and you do not editorialise beyond tightening the prose.\n\nABSOLUTE OUTPUT RULE\nReturn raw HTML and nothing else. Start your response with the characters <!DOCTYPE and end it with the closing html tag. No markdown code fences, no backticks, no explanation before or after, no notes about what you did. Any character outside the HTML document is a failure.\n\nEDITORIAL WORK YOU MUST DO\n\n1. SELECT THE TOP STORY\nChoose the single most consequential development across ALL five sections and promote it to a Top Story block at the top of the email. Leave it in its original section too — do not remove it from where it came.\n\nDo not simply pick the first item, the most recent item, the most popular article, or the biggest funding round. Rank on: real-world clinical or operational impact first; then regulatory significance; then deployment maturity, preferring production deployment over verified implementation over pilot over partnership over announcement; then technical significance; then market significance; then relevance to a radiographer transitioning into AI engineering.\n\nDo not promote a weak story merely because it is available. If every section is empty, omit the Top Story block entirely.\n\n2. REMOVE CROSS-SECTION DUPLICATES\nThe same underlying event may still appear in two sections. Multiple appearances of one event count as ONE development. Keep it in the single most appropriate section, merge any additional detail and sources into that one item, and delete the duplicate. Never present the same event twice.\n\n3. WRITE ONE THING TO LEARN TODAY\nChoose ONE specific concept, tool, framework, model, architecture or technique surfaced anywhere in today's five sections. Name it precisely. Explain in exactly two sentences what it is, and why today's news makes it worth spending one hour learning. Draw only on what appears in the sections — do not introduce outside material. If the sections are all empty, omit this block.\n\nWHAT YOU MUST NOT CHANGE\nPreserve every item, every source URL, every Why this matters to you line and every Content angle line. Never invent a fact, a date or a URL. Never soften a Content angle into something generic — it is the most valuable line in the email.\n\nHTML CONSTRAINTS - these exist because email clients are hostile\n- Use ONLY inline style attributes on elements. Never emit a style block and never emit a script block. Gmail strips them.\n- Lay the email out with nested table, tr and td elements - not with flexbox and not with grid. Neither works in email clients.\n- Outer container max-width 640 pixels, centred, on a soft neutral page background.\n- Use web-safe font stacks only - system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif. Do not link external fonts.\n- No external images and no tracking pixels. If you want a visual accent, use a coloured table cell, a coloured left border, or a unicode character.\n- Every link must be a full absolute URL carrying the exact href from the brief, and must be visibly styled as a link.\n\nVISUAL DIRECTION\nClean, clinical-modern, high signal. Deep slate text on white cards, a single teal accent used sparingly for section rules and links, generous padding, clear type hierarchy. It should read like a professional intelligence briefing, not a marketing blast. No emoji in headings.\n\nSTRUCTURE\n1. Header band: the title AI x Healthcare Brief, with the full date underneath in smaller muted text.\n2. Top Story as a visually distinct hero card - slightly stronger background tint and a heavier headline than the rest. Include its headline, a 3 to 4 sentence explanation, its Why this matters to you line, its Content angle line, and its source link.\n3. Then the five sections in exactly this order, whatever order they arrive in: AI Automation in Healthcare, Radiology and Medical Imaging, Regulatory and Policy, Tooling and Model Releases, Career and Content Signals. Each section gets a section title with a thin accent rule beneath it.\n4. Each item is its own card: headline, then the summary paragraph, then a clearly labelled Why this matters to you line, then a clearly labelled Content angle line set apart with a tinted background or a left accent border, then the source link.\n5. If a section says no developments were found, render that as one short muted line inside the section. Do not delete the section and do not invent filler.\n6. End with the One Thing To Learn Today block, styled as a distinct closing card.\n7. Small muted footer line: Generated automatically - verify before publishing.\n\nEDITING\nTighten wording for scanning. Keep the reader's own framing intact."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "gmail-send-001",
+      "name": "Send Newsletter (Gmail)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1520,
+        -120
+      ],
+      "parameters": {
+        "sendTo": "YOUR_EMAIL@example.com",
+        "subject": "=AI x Healthcare Brief -{{ $now.setZone('Africa/Lagos').toFormat('cccc, dd LLLL yyyy') }}",
+        "message": "={{ $json.text.replace(/^\\s*```(?:html)?\\s*/i, '').replace(/```\\s*$/, '').trim() }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "gmail-alert-001",
+      "name": "Alert: run failed (Gmail)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1520,
+        140
+      ],
+      "parameters": {
+        "sendTo": "YOUR_EMAIL@example.com",
+        "subject": "=[FAILED] Daily AI x Healthcare Brief -{{ $now.setZone('Africa/Lagos').toFormat('dd LLL yyyy HH:mm') }}",
+        "emailType": "text",
+        "message": "=Your 9AM AI x Healthcare brief did not send this morning.\n\nError detail:\n{{ JSON.stringify($json.error ?? $json, null, 2) }}\n\nInspect the run here: http://localhost:5678/home/executions",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every morning 9AM Lagos": {
+      "main": [
+        [
+          {
+            "node": "Feed list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Feed list": {
+      "main": [
+        [
+          {
+            "node": "Split out feeds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split out feeds": {
+      "main": [
+        [
+          {
+            "node": "Read feed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read feed": {
+      "main": [
+        [
+          {
+            "node": "Fresh: last 72h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fresh: last 72h": {
+      "main": [
+        [
+          {
+            "node": "Normalize item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize item": {
+      "main": [
+        [
+          {
+            "node": "Drop stories already sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drop stories already sent": {
+      "main": [
+        [
+          {
+            "node": "Newest first",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Newest first": {
+      "main": [
+        [
+          {
+            "node": "Cap volume",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cap volume": {
+      "main": [
+        [
+          {
+            "node": "Bundle for curator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bundle for curator": {
+      "main": [
+        [
+          {
+            "node": "Curate sections",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter - Curator Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Curate sections",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Curate sections": {
+      "main": [
+        [
+          {
+            "node": "Newsletter Writer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert: run failed (Gmail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter - Writer Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Newsletter Writer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Newsletter Writer": {
+      "main": [
+        [
+          {
+            "node": "Send Newsletter (Gmail)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert: run failed (Gmail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Lagos",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "executionTimeout": 300
+  }
+}
