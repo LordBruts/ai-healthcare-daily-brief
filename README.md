@@ -2,6 +2,7 @@
 
 **Workflow ID:** `2XWwMmBp2ryyLpHS` · **Instance:** `http://localhost:5678` · **Status:** inactive
 **Built:** 2026-08-07 · **Restructured for speed:** 2026-08-08 · **Rebuilt as RSS pipeline:** 2026-08-08
+**First verified end-to-end send:** 2026-12-18 (execution 843) · **Timeout:** 600 s
 
 Every morning at 09:00 Africa/Lagos, gather the last 72 hours of AI-in-healthcare developments —
 weighted toward AI *automation*, with radiology as the home discipline — then render them as an
@@ -75,6 +76,11 @@ Gmail nodes in the n8n UI after importing.
 ```
 
 16 nodes, **2 model calls per run**.
+
+> **Live models differ from the diagram (checked 2026-12-18).** The instance now runs the curator
+> on `deepseek/deepseek-v4-pro` and the writer on `openai/gpt-5.6-luna-pro`. These pro-tier models
+> are slower and cost more: on 18 Dec the curator call took ~137 s and the writer ~57 s, and the
+> whole run ~273 s. The instance wins; switch back to a flash model if speed or cost matters more.
 
 ## Why the research agent was deleted
 
@@ -211,8 +217,10 @@ instead of a brief saying there was nothing.
 
 **5. The public REST API rejects `settings.binaryMode`.** It returns
 `request/body/settings must NOT have additional properties`. The property is real and the instance
-stores it, but it is settable only through MCP or the UI. `executionTimeout` **is** accepted, and is
-set to 300s here so nothing can ever run for 23 minutes again.
+stores it, but it is settable only through MCP or the UI. `executionTimeout` **is** accepted. It
+was set to 300 s so nothing can ever run for 23 minutes again, then raised to **600 s** on
+2026-12-18 after execution 839 was cancelled at 300 s mid-curator. A timeout cancel skips the error
+branch entirely, so the alert email does not fire: size the limit to the slowest real run.
 
 **6. Testing consumes the de-duplication store.** A second test run the same day returns near-zero
 items and looks broken when it is working perfectly. `RemoveDuplicates` has a
@@ -264,7 +272,11 @@ Without it a scheduled 9 AM job fails silently.
 | Bruts Almighty | `gmailOAuth2` | Attached to both Gmail nodes ✓ |
 | SearXNG (local docker) | `searXngApi` | **No longer used** by this workflow; credential left in the instance |
 
-Gmail OAuth redirect URI: `http://localhost:5678/rest/oauth2-credential/callback`
+Gmail OAuth redirect URI: now the ngrok domain (`https://<ngrok-domain>/rest/oauth2-credential/callback`),
+because n8n builds it from `WEBHOOK_URL`. It was `http://localhost:5678/...` on the old setup.
+**Reconnect the credential while signed in to n8n at the ngrok URL**, not localhost, or the callback
+shows `Error: Unauthorized`. If the Google Cloud app is still in *Testing*, the token expires every
+7 days; publish the app to stop the weekly reconnect.
 
 The exported `workflow.json` deliberately carries no `credentials` blocks — credential IDs are
 instance-specific. After importing the file, reattach both.
@@ -297,10 +309,17 @@ Verified:
   on `main[1]` reaching the alert node, no orphan nodes, all 4 credentials still attached.
 - `build-workflow.js` regenerates `workflow.json` byte-identically to what was deployed.
 
-**Not yet done — needs MCP, which was disconnected for this session:**
+- **Live end-to-end on 2026-12-18 (executions 840–843):** 15 feeds → 457 items → 84 fresh →
+  1 bundle → curator → writer → Gmail sent (843). Run step by step after 839 timed out at 300 s.
+  Checked against the list below: styled HTML, no leading fence, Top Story, all five sections,
+  "One Thing To Learn Today", a "Why this matters" and "Content angle" on all 15 items, every one of
+  the 15 links taken from the feed input (none invented), all dated 16–18 Dec.
+  **Flaw found:** the Top Story also appeared again inside the Radiology section.
 
-- `validate_workflow` has not been run.
-- No live end-to-end execution. The two LLM calls and the Gmail send are untested.
+**Not yet done:**
+
+- `validate_workflow` has not been run (needs MCP).
+- No single uninterrupted scheduled run yet at the 600 s limit.
 
 First-run checklist for the email: renders as styled HTML not raw markup; no leading ``` fence; all
 five sections present in order; a Top Story chosen; "One Thing To Learn Today" present; no story
@@ -315,7 +334,7 @@ repeated across sections; every source link resolves; dates genuinely recent.
 - **Regulatory coverage is the weakest section.** Three FDA feeds plus Federal Register and the EU
   contributed 6 fresh items at build time and often contribute none. A section reading "No
   significant developments" repeatedly is a signal to find better sources, not a bug.
-- **`~deepseek/deepseek-v4-flash-latest` is a floating alias.** It resolves to the newest model in
+- **(Applies if you switch back to flash.) `~deepseek/deepseek-v4-flash-latest` is a floating alias.** It resolves to the newest model in
   the family, so behaviour can change with no edit here. Pin a dated model if reproducibility
   matters more than freshness.
 - **OpenRouter hit its spend limit during the agent build.** Two calls a run makes that far less
